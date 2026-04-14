@@ -24,7 +24,7 @@ export function buildAuthUrl(userId: string, provider: ProviderName): string {
     client_id: config.clientId,
     response_type: "code",
     redirect_uri: callback,
-    scope: config.scopes.join(" "),
+    scope: provider === "strava" ? config.scopes.join(",") : config.scopes.join(" "),
     state
   });
   return `${config.authUrl}?${params.toString()}`;
