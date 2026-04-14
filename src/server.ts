@@ -1,5 +1,4 @@
 import express from "express";
-import pinoHttp from "pino-http";
 import { env } from "./config/env.js";
 import { logger } from "./utils/logger.js";
 import { handleTelegramUpdate } from "./services/telegramService.js";
@@ -12,7 +11,7 @@ const app = express();
 const syncService = new ProviderSyncService();
 
 app.use(express.json());
-app.use(pinoHttp({ logger }));
+app.use((req, _res, next) => { logger.info({ method: req.method, url: req.url }, "request"); next(); });
 
 app.get("/health", (_req, res) => res.status(200).json({ ok: true }));
 
