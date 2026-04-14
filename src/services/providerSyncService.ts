@@ -92,8 +92,8 @@ export class ProviderSyncService {
   private async fetchWorkouts(provider: ProviderName, accessToken: string, userId: string) {
     const now = new Date();
     if (provider === "strava") {
-      const since = Math.floor((Date.now() - 1000 * 60 * 60 * 24 * 7) / 1000);
-      const response = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${since}&per_page=20`, {
+      const since = 0;
+      const response = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${since}&per_page=200`, {
         headers: { Authorization: `Bearer ${accessToken}` }
       });
       if (!response.ok) throw new Error(`Strava fetch failed: ${response.status}`);
