@@ -1,6 +1,11 @@
 import { env } from "../config/env.js";
 import { providerConfigs } from "../providers/config.js";
-import { ProviderName } from "../types/providers.js";
+import {
+  GarminCredentialBlob,
+  fetchGarminWorkouts,
+  getAuthenticatedClient
+} from "../providers/garmin.js";
+import { NormalizedWorkout, ProviderName } from "../types/providers.js";
 import { decrypt, encrypt } from "../utils/crypto.js";
 import { logger } from "../utils/logger.js";
 import { supabase } from "../db/supabase.js";
@@ -11,6 +16,9 @@ export class ProviderSyncService {
     code: string,
     redirectUri: string
   ): Promise<{ accessToken: string; refreshToken?: string }> {
+    if (provider === "garmin") {
+      throw new Error("Garmin does not use OAuth. Use /connect garmin <email> <password> in Telegram.");
+    }
     const config = providerConfigs[provider];
     const body = new URLSearchParams({
       grant_type: "authorization_code",
@@ -48,6 +56,22 @@ export class ProviderSyncService {
     if (error) throw new Error(`Failed to store token for ${provider}: ${error.message}`);
   }
 
+  // Garmin has no consumer-facing OAuth, so we keep the encrypted credential blob
+  // (email + password + cached oauth1/oauth2 tokens) in the same oauth_tokens row.
+  async storeGarminCredentials(userId: string, blob: GarminCredentialBlob): Promise<void> {
+    const encrypted = encrypt(env.ENCRYPTION_KEY, JSON.stringify(blob));
+    const { error } = await supabase.from("oauth_tokens").upsert(
+      {
+        user_id: userId,
+        provider: "garmin",
+        access_token_encrypted: encrypted,
+        refresh_token_encrypted: null
+      },
+      { onConflict: "user_id,provider" }
+    );
+    if (error) throw new Error(`Failed to store Garmin credentials: ${error.message}`);
+  }
+
   async syncUserProvider(userId: string, provider: ProviderName): Promise<number> {
     const { data: token, error } = await supabase
       .from("oauth_tokens")
@@ -57,8 +81,8 @@ export class ProviderSyncService {
       .single();
     if (error || !token) throw new Error(`No oauth token for ${provider}`);
 
-    const accessToken = decrypt(env.ENCRYPTION_KEY, token.access_token_encrypted);
-    const workouts = await this.fetchWorkouts(provider, accessToken, userId);
+    const decrypted = decrypt(env.ENCRYPTION_KEY, token.access_token_encrypted);
+    const workouts = await this.fetchWorkouts(provider, decrypted, userId);
     if (workouts.length === 0) return 0;
 
     const rows = workouts.map((w) => ({
@@ -89,12 +113,17 @@ export class ProviderSyncService {
     return output;
   }
 
-  private async fetchWorkouts(provider: ProviderName, accessToken: string, userId: string) {
+  private async fetchWorkouts(
+    provider: ProviderName,
+    secret: string,
+    userId: string
+  ): Promise<NormalizedWorkout[]> {
     const now = new Date();
+
     if (provider === "strava") {
       const since = 0;
       const response = await fetch(`https://www.strava.com/api/v3/athlete/activities?after=${since}&per_page=200`, {
-        headers: { Authorization: `Bearer ${accessToken}` }
+        headers: { Authorization: `Bearer ${secret}` }
       });
       if (!response.ok) throw new Error(`Strava fetch failed: ${response.status}`);
       const activities = (await response.json()) as Array<Record<string, unknown>>;
@@ -108,6 +137,22 @@ export class ProviderSyncService {
         avgHeartRate: Number(a.average_heartrate ?? 0),
         payload: a
       }));
+    }
+
+    if (provider === "garmin") {
+      const blob = JSON.parse(secret) as GarminCredentialBlob;
+      const { client, oauth1, oauth2, reused } = await getAuthenticatedClient(blob);
+      const workouts = await fetchGarminWorkouts(client, userId);
+      // Persist refreshed tokens so we avoid re-doing the full login next time.
+      if (!reused || blob.oauth2?.access_token !== oauth2.access_token) {
+        await this.storeGarminCredentials(userId, {
+          email: blob.email,
+          password: blob.password,
+          oauth1,
+          oauth2
+        });
+      }
+      return workouts;
     }
 
     // Placeholder normalization for providers requiring partner-approved API access.

@@ -22,7 +22,8 @@ export async function answerUserMessage(userId: string, message: string): Promis
       { role: "user", content: `User question: ${message}\n\nRecent workouts JSON:\n${context}` }
     ]
   });
+  
 
-  const text = completion.content.find((c) => c.type === "text");
+  const text = completion.content.find((c: { type: string }) => c.type === "text");
   return text?.text ?? "I could not generate a response right now.";
 }

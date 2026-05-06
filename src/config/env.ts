@@ -18,8 +18,8 @@ const envSchema = z.object({
   OURA_CLIENT_SECRET: z.string().min(1),
   TRAININGPEAKS_CLIENT_ID: z.string().min(1),
   TRAININGPEAKS_CLIENT_SECRET: z.string().min(1),
-  GARMIN_CLIENT_ID: z.string().min(1),
-  GARMIN_CLIENT_SECRET: z.string().min(1)
+  GARMIN_CLIENT_ID: z.string().optional(),
+  GARMIN_CLIENT_SECRET: z.string().optional()
 });
 
 export const env = envSchema.parse(process.env);

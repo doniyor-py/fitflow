@@ -1,8 +1,10 @@
 import { answerUserMessage } from "../claude/client.js";
 import { ensureTelegramUser, supabase } from "../db/supabase.js";
+import { getAuthenticatedClient } from "../providers/garmin.js";
 import { buildAuthUrl } from "../providers/oauth.js";
 import { ProviderName } from "../types/providers.js";
 import { sendTelegramMessage } from "../telegram/api.js";
+import { logger } from "../utils/logger.js";
 import { ProviderSyncService } from "./providerSyncService.js";
 
 type TelegramUpdate = {
@@ -24,6 +26,38 @@ function providerFromText(text: string): ProviderName | null {
   return null;
 }
 
+async function handleGarminConnect(chatId: number, userId: string, text: string): Promise<void> {
+  // Expected format: "/connect garmin <email> <password>"
+  const parts = text.trim().split(/\s+/);
+  if (parts.length < 4) {
+    await sendTelegramMessage(
+      chatId,
+      "To connect Garmin send: /connect garmin <email> <password>\n" +
+        "Use your Garmin Connect login. Tip: delete the message after the bot confirms.\n" +
+        "Note: Garmin has no public OAuth; credentials are stored encrypted at rest. " +
+        "Accounts protected by MFA are not yet supported."
+    );
+    return;
+  }
+  const email = parts[2];
+  const password = parts.slice(3).join(" ");
+
+  try {
+    const { oauth1, oauth2 } = await getAuthenticatedClient({ email, password });
+    await syncService.storeGarminCredentials(userId, { email, password, oauth1, oauth2 });
+    await sendTelegramMessage(
+      chatId,
+      "Garmin connected. Please delete your previous message containing the password. Run /today to sync."
+    );
+  } catch (err) {
+    logger.warn({ err }, "Garmin connect failed");
+    await sendTelegramMessage(
+      chatId,
+      "Garmin login failed. Double-check your email/password. If your account uses MFA, the unofficial Garmin API cannot log in yet."
+    );
+  }
+}
+
 export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void> {
   const msg = update.message;
   if (!msg?.text || !msg.from) return;
@@ -33,7 +67,11 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
   const text = msg.text.trim();
 
   if (text.startsWith("/start")) {
-    await sendTelegramMessage(chatId, "Connected. Use /connect strava|oura|trainingpeaks|garmin then /today.");
+    await sendTelegramMessage(
+      chatId,
+      "Connected. Use /connect strava|oura|trainingpeaks then /today.\n" +
+        "Garmin uses credentials: /connect garmin <email> <password>."
+    );
     return;
   }
 
@@ -41,6 +79,10 @@ export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void
     const provider = providerFromText(text);
     if (!provider) {
       await sendTelegramMessage(chatId, "Usage: /connect strava|oura|trainingpeaks|garmin");
+      return;
+    }
+    if (provider === "garmin") {
+      await handleGarminConnect(chatId, userId, text);
       return;
     }
     const link = buildAuthUrl(userId, provider);

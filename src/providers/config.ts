@@ -1,7 +1,12 @@
 import { env } from "../config/env.js";
 import { OAuthProviderConfig, ProviderName } from "../types/providers.js";
 
-export const providerConfigs: Record<ProviderName, OAuthProviderConfig> = {
+// Garmin intentionally omitted: there is no consumer-facing OAuth flow.
+// Garmin connections go through src/providers/garmin.ts using the unofficial
+// Garmin Connect login (email + password).
+export type OAuthProviderName = Exclude<ProviderName, "garmin">;
+
+export const providerConfigs: Record<OAuthProviderName, OAuthProviderConfig> = {
   strava: {
     name: "strava",
     authUrl: "https://www.strava.com/oauth/authorize",
@@ -25,13 +30,5 @@ export const providerConfigs: Record<ProviderName, OAuthProviderConfig> = {
     scopes: ["read"],
     clientId: env.TRAININGPEAKS_CLIENT_ID,
     clientSecret: env.TRAININGPEAKS_CLIENT_SECRET
-  },
-  garmin: {
-    name: "garmin",
-    authUrl: "https://sso.garmin.com/sso/oauth2/authorize",
-    tokenUrl: "https://sso.garmin.com/sso/oauth2/token",
-    scopes: ["activity", "sleep", "wellness"],
-    clientId: env.GARMIN_CLIENT_ID,
-    clientSecret: env.GARMIN_CLIENT_SECRET
   }
 };
