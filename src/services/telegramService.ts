@@ -51,11 +51,31 @@ async function handleGarminConnect(chatId: number, userId: string, text: string)
     );
   } catch (err) {
     logger.warn({ err }, "Garmin connect failed");
+    const detail = formatGarminError(err);
     await sendTelegramMessage(
       chatId,
-      "Garmin login failed. Double-check your email/password. If your account uses MFA, the unofficial Garmin API cannot log in yet."
+      `Garmin login failed: ${detail}\n\n` +
+        "Most common cause: MFA/2FA is enabled on your Garmin account, which the unofficial library cannot pass. " +
+        "Garmin Connect → Settings → Account Information → Sign-In & Security → disable 2-step verification, then retry. " +
+        "Or use the Strava bridge: Garmin Connect → Settings → Connected Apps → Strava."
     );
   }
+}
+
+function formatGarminError(err: unknown): string {
+  if (!err) return "unknown error";
+  // Surface the most useful piece (HTTP status + message) without leaking the password.
+  const anyErr = err as {
+    message?: string;
+    code?: string;
+    response?: { status?: number; statusText?: string; data?: unknown };
+  };
+  const parts: string[] = [];
+  if (anyErr.response?.status) parts.push(`HTTP ${anyErr.response.status}`);
+  if (anyErr.code) parts.push(anyErr.code);
+  if (anyErr.message) parts.push(anyErr.message);
+  const joined = parts.filter(Boolean).join(" — ").slice(0, 300);
+  return joined || String(err).slice(0, 300);
 }
 
 export async function handleTelegramUpdate(update: TelegramUpdate): Promise<void> {
