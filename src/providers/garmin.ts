@@ -1,7 +1,14 @@
-import { GarminConnect } from "garmin-connect";
+import { createRequire } from "node:module";
 import type { IOauth1Token, IOauth2Token } from "garmin-connect/dist/garmin/types.js";
 import type { IActivity } from "garmin-connect/dist/garmin/types/activity.js";
 import { NormalizedWorkout } from "../types/providers.js";
+
+// garmin-connect ships as CommonJS with Object.defineProperty-style named exports,
+// which Node's ESM loader can't statically detect. Use createRequire so the import
+// works at runtime under "type": "module" while keeping the TypeScript types.
+const require = createRequire(import.meta.url);
+const { GarminConnect } = require("garmin-connect") as typeof import("garmin-connect");
+type GarminConnect = InstanceType<typeof GarminConnect>;
 
 export interface GarminCredentialBlob {
   email: string;
