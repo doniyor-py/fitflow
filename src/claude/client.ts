@@ -24,6 +24,8 @@ export async function answerUserMessage(userId: string, message: string): Promis
   });
   
 
-  const text = completion.content.find((c: { type: string }) => c.type === "text");
-  return text?.text ?? "I could not generate a response right now.";
+  const textBlock = completion.content.find(
+    (c): c is Extract<typeof c, { type: "text" }> => c.type === "text"
+  );
+  return textBlock?.text ?? "I could not generate a response right now.";
 }
