@@ -1,6 +1,6 @@
 # FitFlow
 
-[![tests](https://github.com/doniyor-py/fitness-telegrambot/actions/workflows/tests.yml/badge.svg)](https://github.com/doniyor-py/fitness-telegrambot/actions/workflows/tests.yml)
+[![tests](https://github.com/doniyor-py/fitflow/actions/workflows/tests.yml/badge.svg)](https://github.com/doniyor-py/fitflow/actions/workflows/tests.yml)
 
 An AI fitness-coaching bot on Telegram. It syncs your workouts from Strava and Garmin into Supabase, then answers training questions with Claude using your recent sessions as context, so the advice is based on what you've actually done.
 
